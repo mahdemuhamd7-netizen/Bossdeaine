@@ -173,13 +173,13 @@ const mat = (tex) => new THREE.ShaderMaterial({
 
 // ---------- scene ----------
 const stage = $("stage");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-stage.prepend(renderer.domElement);
+let renderer = null;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); stage.prepend(renderer.domElement); }
+catch { renderer = null; }
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(42, 1, 0.05, 500);
-const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true;
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const ctl = renderer ? new OrbitControls(cam, renderer.domElement) : { update() {}, target: new THREE.Vector3() }; ctl.enableDamping = true;
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; if (renderer) renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 const ro = new ResizeObserver(resize); ro.observe(stage);
 const grid = new THREE.GridHelper(48, 24, 0x343a4d, 0x22263a); scene.add(grid);
 const floor = new THREE.Mesh(new THREE.CircleGeometry(24, 48), new THREE.MeshBasicMaterial({ color: 0x151822 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; scene.add(floor);
@@ -267,11 +267,12 @@ async function selectBoss(id) {
   cur = INDEX.find((x) => x.id === id); boss = cacheBoss[id]; scene.add(boss.group);
   phase = Math.min(phase, cur.id === "final" ? 4 : 3);
   boss.setPhase(phase); ab = null;
-  $("load").style.display = "none";
+  $("load").style.display = renderer ? "none" : "grid";
+  if (!renderer) $("load").textContent = "المتصفح هذا ما يدعم العرض الثلاثي الأبعاد. جرّب كروم أو سفاري على موبايلك.";
   renderUI(); setMode(mode);
 }
 async function playAbility(i) {
-  if (!cacheRec[cur.id]) { $("load").style.display = "grid"; $("load").textContent = "جاري تحميل القدرات…"; cacheRec[cur.id] = await getJSON(`data/rec_${cur.id}.json`); $("load").style.display = "none"; }
+  if (!cacheRec[cur.id]) { $("load").style.display = "grid"; $("load").textContent = "جاري تحميل القدرات…"; cacheRec[cur.id] = await getJSON(`data/rec_${cur.id}.json`); if (renderer) $("load").style.display = "none"; else $("load").textContent = "المتصفح هذا ما يدعم العرض الثلاثي الأبعاد. جرّب كروم أو سفاري على موبايلك."; }
   rec = cacheRec[cur.id][i]; ab = i; clock = 0; renderUI(); setView();
 }
 function setMode(m) { if (m === "story") { mode = m; $("tMoves").setAttribute("aria-pressed", false); $("tAbil").setAttribute("aria-pressed", false); anim = "roar"; renderUI(); setView(); return; } mode = m; $("tMoves").setAttribute("aria-pressed", m === "moves"); $("tAbil").setAttribute("aria-pressed", m === "abil"); if (m === "abil" && ab == null) { playAbility(0); return; } renderUI(); setView(); }
@@ -389,7 +390,7 @@ function frameAbility(dt) {
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000) * (paused ? 0 : speed); last = now;
   if (boss) { if (mode !== "abil") frameMoves(dt); else frameAbility(dt); }
-  ctl.update(); renderer.render(scene, cam); requestAnimationFrame(loop);
+  ctl.update(); if (renderer) renderer.render(scene, cam); requestAnimationFrame(loop);
 }
 (async () => {
   resize();
